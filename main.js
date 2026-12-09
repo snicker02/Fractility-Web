@@ -5,7 +5,7 @@
 import { Renderer, PARAMS, VARIATIONS, slotLayout, SLOT_VEC4 } from './engine/renderer.js?v=1.4.1';
 import { Recorder, recordingSupport } from './engine/recorder.js?v=1.4.1';
 
-const VERSION = '1.4.1';
+const VERSION = '2.0.0';
 const LS = { state: 'fractility.state', tab: 'fractility.tab', rnd: 'fractility.rnd', file: 'fractility.file' };
 const $ = (id) => document.getElementById(id);
 const INVERSE_VARIATIONS = [1];
@@ -562,6 +562,7 @@ async function renderPNG(w, h) {
     return { blob, width: img.width, height: img.height };
 }
 
+window.fractilityKit = { size: () => [R.w, R.h], renderPNG };   // for kit-glue.js
 async function savePNG() {
     try {
         const sel = $('saveW').value, asp = $('saveAspect').value;
@@ -733,41 +734,12 @@ window.addEventListener('keydown', (e) => {
 });
 
 function toggleUI() {
+    // with snicker-kit, U is the kit's fullscreen view
+    const fs = document.querySelector('.sk-top [title^="Fullscreen"]'); if (fs) { fs.click(); return; }
     document.body.classList.toggle('noui');
     $('btnShowUI').hidden = !document.body.classList.contains('noui');
 }
 
-// ------------------------------------------------------------------ phone layout: docked view + tabs
-const TAB_MQ = window.matchMedia('(max-width: 760px), (max-height: 500px) and (orientation: landscape)');
-function buildTabs() {
-    const strip = $('tabstrip');
-    strip.innerHTML = '';
-    const secs = [...document.querySelectorAll('#panel > .sec')].filter((s) => !s.hidden);
-    let cur = null;
-    try { cur = localStorage.getItem(LS.tab); } catch (_) { /* ignore */ }
-    if (!secs.some((s) => s.dataset.tab === cur)) cur = secs[0] && secs[0].dataset.tab;
-    for (const s of secs) {
-        const b = document.createElement('button');
-        b.textContent = s.querySelector('h2').textContent;
-        b.dataset.tab = s.dataset.tab;
-        b.addEventListener('click', () => selectTab(s.dataset.tab));
-        strip.appendChild(b);
-    }
-    selectTab(cur, false);
-}
-function selectTab(tab, store = true) {
-    document.querySelectorAll('#panel > .sec').forEach((s) => s.classList.toggle('tabon', s.dataset.tab === tab));
-    document.querySelectorAll('#tabstrip button').forEach((b) => b.classList.toggle('cur', b.dataset.tab === tab));
-    const cur = document.querySelector('#tabstrip button.cur');
-    if (cur) cur.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    $('panel').scrollTop = 0;
-    if (store) { try { localStorage.setItem(LS.tab, tab); } catch (_) { /* ignore */ } }
-}
-function applyLayoutMode() {
-    document.body.classList.toggle('tabbed', TAB_MQ.matches);
-    if (TAB_MQ.matches) buildTabs();
-}
-TAB_MQ.addEventListener('change', applyLayoutMode);
 
 const COARSE = window.matchMedia('(pointer: coarse)');
 function updateHint() {
@@ -904,7 +876,6 @@ function boot() {
     setupShelf();
     updateHint();
     setTimeout(() => $('hint').classList.add('fade'), 6000);
-    applyLayoutMode();
     resizeToView();
     if (randOpts.startup) randomize();
     reseed();
