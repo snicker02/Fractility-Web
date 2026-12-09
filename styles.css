@@ -84,30 +84,20 @@ dialog { background: var(--panel); color: var(--text); border: 1px solid var(--l
 dialog textarea { width: 100%; margin: 6px 0 10px; font-family: ui-monospace, monospace; font-size: 11px; }
 dialog::backdrop { background: rgba(0,0,0,.6); }
 
-/* ---------- phone: docked view + tabs (body.tabbed set from JS) ---------- */
-.tabstrip { display: none; }
-body.tabbed #topbar { padding: 4px 8px; gap: 8px; }
-body.tabbed .brand .sub, body.tabbed .stat { display: none; }
-body.tabbed #main { flex-direction: column; }
-body.tabbed #view { flex: 0 0 auto; height: 48dvh; }
-body.tabbed .tabstrip { display: flex; gap: 6px; padding: 6px 8px; overflow-x: auto; scrollbar-width: none; background: var(--panel); border-bottom: 1px solid var(--line); flex: 0 0 auto; }
-body.tabbed .tabstrip::-webkit-scrollbar { display: none; }
-body.tabbed .tabstrip button { border-radius: 999px; padding: 6px 14px; flex: 0 0 auto; }
-body.tabbed .tabstrip button.cur { border-color: var(--accent); color: var(--accent); background: #1a2a36; }
-body.tabbed #panel > .sec { display: none; border-bottom: 0; }
-body.tabbed #panel > .sec.tabon { display: block; }
-body.tabbed #panel > .sec > h2 { display: none; }
-body.tabbed #panel > .sec { padding-top: 2px; }
-body.tabbed #side { flex: 1 1 auto; width: auto; border-left: 0; }
 
-@media (orientation: landscape) {
-  body.tabbed #main { flex-direction: row; }
-  body.tabbed #view { flex: 1 1 auto; height: auto; }
-  body.tabbed #side { flex: 0 0 300px; width: 300px; border-left: 1px solid var(--line); }
-  body.tabbed .ctl, body.tabbed .row { grid-template-columns: 84px 1fr 60px; }
-  body.tabbed .row { grid-template-columns: 84px 1fr; }
-  body.tabbed .ctl input[type=number] { width: 60px; }
-}
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 /* ---------- touch sizing ---------- */
 @media (pointer: coarse) {
@@ -123,3 +113,10 @@ body.tabbed #side { flex: 1 1 auto; width: auto; border-left: 0; }
 }
 
 .credit { color: var(--dim); font-size: 11px; text-align: center; padding: 14px 0 4px; opacity: .8; }
+
+/* ---------- snicker-kit: #view is the kit's view; each panel section is a palette (desktop) or a tab (phones) ---------- */
+.sk-view > #view { position: absolute; inset: 0; }
+.sk-legacy.sec { padding: 0; border: 0; }
+.sk-legacy .row, .sk-legacy .ctl { margin: 0; }
+.sk-legacy .sub, .sk-legacy .note, .sk-legacy .checks, .sk-legacy .wide, .sk-legacy .grid2, .sk-legacy .credit, .sk-legacy #patchCtl, .sk-legacy .row.pair { grid-column: 1 / -1; }
+.sk-legacy .sub { margin: 0; padding: 0; border: 0; }

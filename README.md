@@ -123,6 +123,7 @@ SITE=../snicker02.github.io python3 tests/shelf_test.py   # shelf: save, apps.js
 
 ## Changelog
 
+- **2.0.0** — Desktop runs on snicker-kit, the shared snicker02 control system loaded from snicker02.github.io: a section rail on the left, each panel section is a floating palette beside the view (compact scrub fields, starred settings, search), and a standard top bar (Theme, Open, Export, Undo/Redo, Random, Reset, app buttons, Shelf, Fullscreen, Help). Export saves any width × height or a size preset as PNG, JPG or WebP. Phones use the kit's docked view with tabs, which replaces the app's own phone tabs. Freeze, Reseed and Rec sit in the top bar; U now toggles the kit's fullscreen view. Export (top bar) renders the frame through the post pass at any size; video and presets stay in Video & presets.
 - **1.4.1** — Connected the shared snicker02 image shelf.
 
 - **1.4.0** — Added the global Black areas fill and the ring Cut fill and Cut shade controls. Filled cuts are flagged through a shader global, so their mapped coordinates lose no precision. Tested: black pixels drop from 25% to 0% in every fill mode, and from 64% to 0% on Jigsaw.
