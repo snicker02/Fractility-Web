@@ -4,7 +4,7 @@
 // uniform arrays (uA / uB). This keeps the program small enough for mobile GPUs, which
 // could never hold the ~600 scalar uniforms of the original Godot monolith.
 
-import { VAR_GLSL, VARIATIONS, PARAMS } from './varlib.js?v=1.4.1';
+import { VAR_GLSL, VARIATIONS, PARAMS } from './varlib.js?v=2.1.0';
 
 export const SLOT_VEC4 = 8; // 32 floats per variation slot
 
@@ -648,6 +648,10 @@ uniform bool mirror_x;
 uniform bool mirror_y;
 uniform bool kaleidoscope_on;
 uniform float kaleidoscope_slices;
+uniform sampler2D gmap_lut;   // Iris gradient, 256 x 1
+uniform float gmap_amount;    // 0 = off
+uniform float gmap_cycles;
+uniform float gmap_offset;
 #define PI 3.14159265358979
 void main() {
     // Output is upright; source buffer uses Godot UV (y down).
@@ -684,6 +688,12 @@ void main() {
     float current_sat = max_color - min_color;
     if (vibrance != 0.0) final_color.rgb = mix(vec3(luma), final_color.rgb, 1.0 + (vibrance * (1.0 - current_sat)));
     final_color.rgb = mix(vec3(luma), final_color.rgb, saturation);
+    if (gmap_amount > 0.0) {   // gradient map: brightness picks a colour from the Iris gradient
+        float l = clamp(dot(final_color.rgb, vec3(0.299, 0.587, 0.114)), 0.0, 1.0);
+        float t = l * gmap_cycles + gmap_offset;
+        t = t <= 1.0 ? t : fract(t);
+        final_color.rgb = mix(final_color.rgb, texture2D(gmap_lut, vec2(t, 0.5)).rgb, gmap_amount);
+    }
     gl_FragColor = vec4(clamp(final_color.rgb, 0.0, 1.0), 1.0);
 }
 `;

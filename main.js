@@ -2,10 +2,10 @@
 // A browser port of the 2D feedback/fractal half of Fractility (Godot): two variations (A, B)
 // remap the previous frame, are mixed, post-transformed and blended with a start pattern.
 
-import { Renderer, PARAMS, VARIATIONS, slotLayout, SLOT_VEC4 } from './engine/renderer.js?v=1.4.1';
-import { Recorder, recordingSupport } from './engine/recorder.js?v=1.4.1';
+import { Renderer, PARAMS, VARIATIONS, slotLayout, SLOT_VEC4 } from './engine/renderer.js?v=2.1.0';
+import { Recorder, recordingSupport } from './engine/recorder.js?v=2.1.0';
 
-const VERSION = '2.0.0';
+const VERSION = '2.1.0';
 const LS = { state: 'fractility.state', tab: 'fractility.tab', rnd: 'fractility.rnd', file: 'fractility.file' };
 const $ = (id) => document.getElementById(id);
 const INVERSE_VARIATIONS = [1];
@@ -43,6 +43,7 @@ function defaultState() {
         generator_on: false, generator_strength: 0.0,
         gen_branch_count: 4, gen_branch_angle: 0.8, gen_branch_len: 0.2, gen_size: 0.8, gen_thickness: 0.015,
         snowflake_color: col(0.1, 0.35, 0.65),
+        gmap_amount: 0, gmap_cycles: 1, gmap_offset: 0, gmap_id: '', gmap_name: '',
         lighting_enabled: false, lighting_strength: 2, lighting_specular: 1, lighting_roughness: 10, light_dir_x: 0.5, light_dir_y: -0.5,
     };
     for (const slot of ['a', 'b']) {
@@ -114,6 +115,7 @@ function postUniforms() {
         gamma: Math.max(0.01, S.gamma), vibrance: S.vibrance,
         mirror_x: S.post_mirror_x, mirror_y: S.post_mirror_y,
         kaleidoscope_on: S.post_kaleidoscope_on, kaleidoscope_slices: S.post_kaleidoscope_slices,
+        gmap_amount: S.gmap_id ? S.gmap_amount : 0, gmap_cycles: S.gmap_cycles, gmap_offset: S.gmap_offset,
     };
 }
 
@@ -312,6 +314,12 @@ function buildStaticUI() {
     slider(gr, 'gamma', { label: 'Gamma', min: 0.1, max: 3, step: 0.01 });
     slider(gr, 'vibrance', { label: 'Vibrance', min: -5, max: 5, step: 0.01 });
     slider(gr, 'sharpen', { label: 'Sharpen', min: 0, max: 3, step: 0.01 });
+    // gradient map (Iris)
+    const gm = $('ctlGmap');
+    slider(gm, 'gmap_amount', { label: 'Amount', min: 0, max: 1, step: 0.01 });
+    slider(gm, 'gmap_cycles', { label: 'Cycles', min: 0.25, max: 12, step: 0.05 });
+    slider(gm, 'gmap_offset', { label: 'Offset', min: 0, max: 1, step: 0.005 });
+    setupIris();
     check('litOn', 'lighting_enabled');
     const li = $('ctlLight');
     slider(li, 'lighting_strength', { label: 'Depth', min: 0, max: 10, step: 0.01 });
@@ -391,7 +399,44 @@ function updatePatternVisibility() {
 
 function syncUI() {
     for (const c of bound) c.sync();
+    if (R) loadGmap();
     updatePatternVisibility();
+}
+
+// ------------------------------------------------------------------ Iris gradients (snicker02.github.io/shared/gradients.js)
+// Gradient map: the finished frame's brightness picks colours from an Iris gradient (Effects).
+// Corners from Iris: the start pattern's four corner colours sampled from a gradient (Pattern).
+let gmapLoaded = null;
+async function loadGmap() {
+    const SG = window.SnickerGradients;
+    const nm = $('gmapName');
+    if (!S.gmap_id || !SG) { R.setLut(null); gmapLoaded = S.gmap_id; if (nm) nm.textContent = SG ? 'none — pick one' : 'Iris unavailable (offline?)'; return; }
+    if (gmapLoaded === S.gmap_id) return;
+    gmapLoaded = S.gmap_id;
+    try {
+        const rec = await SG.resolve(S.gmap_id);
+        if (!rec) throw new Error('not found');
+        R.setLut(SG.lut(rec, 256));
+        if (nm) nm.textContent = rec.name || S.gmap_name || 'gradient';
+    } catch (e) { R.setLut(null); if (nm) nm.textContent = (S.gmap_name || 'gradient') + ' (not found)'; }
+}
+function useGmap(rec) {
+    S.gmap_id = rec.id; S.gmap_name = rec.name || '';
+    if (S.gmap_amount === 0) S.gmap_amount = 1;
+    gmapLoaded = null; loadGmap(); syncUI(); persist();
+}
+function setupIris() {
+    const SG = window.SnickerGradients;
+    const box = $('gmapIris'), cb = $('cornerIris');
+    if (!SG) { if (box) box.hidden = true; if (cb) cb.hidden = true; $('gmapName').textContent = 'Iris unavailable (offline?)'; return; }
+    const [pick, rnd] = SG.buttons({ title: 'Gradient map', className: 'small', onPick: (rec) => useGmap(rec), current: () => S.gmap_id });
+    box.append(pick, rnd);
+    const [cp, cr] = SG.buttons({ title: 'Corner colours', className: 'small', labels: { pick: 'Corners from Iris…', random: '🎲 Iris' }, onPick: (rec) => {
+        [['grad_col_tl', 0], ['grad_col_tr', 1 / 3], ['grad_col_bl', 2 / 3], ['grad_col_br', 1]].forEach(([k, t]) => { const c = SG.sample(rec, t); S[k] = col(c[0], c[1], c[2]); });
+        syncUI(); persist(); toast('Corners from ' + (rec.name || 'gradient'));
+    } });
+    cb.append(cp, cr);
+    SG.onChange(() => { gmapLoaded = null; loadGmap(); });
 }
 
 // ------------------------------------------------------------------ actions
@@ -474,6 +519,7 @@ function applyPreset(data, quiet = false) {
         } else if (typeof ref === 'boolean') next[k] = !!v;
         else if (typeof v === 'number' || typeof v === 'string' || typeof v === 'boolean') { const n = Number(v); if (Number.isFinite(n)) next[k] = n; }
     }
+    for (const k of ['gmap_id', 'gmap_name']) if (typeof data[k] === 'string') next[k] = data[k];
     if (data.variation_mode_a_id === undefined && data.variation_mode_a !== undefined) next.variation_mode_a_id = +data.variation_mode_a;
     if (data.variation_mode_b_id === undefined && data.variation_mode_b !== undefined) next.variation_mode_b_id = +data.variation_mode_b;
     // Godot booleans for variation mirrors / dropdowns arrive as floats already; clamp ids
