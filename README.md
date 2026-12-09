@@ -123,6 +123,7 @@ SITE=../snicker02.github.io python3 tests/shelf_test.py   # shelf: save, apps.js
 
 ## Changelog
 
+- **2.1.0** — **Iris gradients.** Effects → *Gradient map (Iris)* recolours the picture through any gradient from the shared Iris library (Iris… / 🎲 Iris), with Amount, Cycles and Offset; presets remember the gradient. Pattern → *Corners from Iris…* fills the four gradient-corner colours from a gradient.
 - **2.0.0** — Desktop runs on snicker-kit, the shared snicker02 control system loaded from snicker02.github.io: a section rail on the left, each panel section is a floating palette beside the view (compact scrub fields, starred settings, search), and a standard top bar (Theme, Open, Export, Undo/Redo, Random, Reset, app buttons, Shelf, Fullscreen, Help). Export saves any width × height or a size preset as PNG, JPG or WebP. Phones use the kit's docked view with tabs, which replaces the app's own phone tabs. Freeze, Reseed and Rec sit in the top bar; U now toggles the kit's fullscreen view. Export (top bar) renders the frame through the post pass at any size; video and presets stay in Video & presets.
 - **1.4.1** — Connected the shared snicker02 image shelf.
 

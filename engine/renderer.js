@@ -2,7 +2,7 @@
 // Two RGBA8 textures are ping-ponged exactly like Godot's ViewportA / ViewportB pair:
 // each step renders the feedback shader into the target while sampling the source.
 
-import { VERT, feedbackFragment, POST_FRAG, COPY_FRAG, SLOT_VEC4 } from './shaders.js?v=1.4.1';
+import { VERT, feedbackFragment, POST_FRAG, COPY_FRAG, SLOT_VEC4 } from './shaders.js?v=2.1.0';
 
 function compile(gl, type, src) {
     const s = gl.createShader(type);
@@ -72,6 +72,7 @@ export class Renderer {
         this.buffers = null; // [{tex, fbo}, {tex, fbo}]
         this.src = 0;
         this.bgTex = this._makeTex(1, 1, new Uint8Array([0, 0, 0, 255]));
+        this.lutTex = null; this.setLut(null);
         this.hasBg = false;
         this.bgSource = null; // video element for live input
         this.contextLost = false;
@@ -268,9 +269,27 @@ export class Renderer {
         this.src = 1 - this.src;
     }
 
+    /** Gradient-map colours: 256 RGBA bytes (an Iris LUT), or null for a plain black → white ramp. */
+    setLut(rgba) {
+        const gl = this.gl;
+        if (!rgba) { rgba = new Uint8Array(1024); for (let i = 0; i < 256; i++) rgba.set([i, i, i, 255], i * 4); }
+        if (!this.lutTex) this.lutTex = gl.createTexture();
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, this.lutTex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(rgba.buffer ? rgba.buffer.slice(rgba.byteOffset, rgba.byteOffset + 1024) : rgba));
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.activeTexture(gl.TEXTURE0);
+    }
+
     _post(P, srcTex, srcW, srcH, outW, outH) {
         const gl = this.gl, p = this.post;
         this._use(p);
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, this.lutTex);
+        this._set(p, 'gmap_lut', 1);
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, srcTex);
         this._set(p, 'tex', 0);
@@ -351,4 +370,4 @@ export class Renderer {
     }
 }
 
-export { SLOT_VEC4, PARAMS, VARIATIONS, slotLayout } from './shaders.js?v=1.4.1';
+export { SLOT_VEC4, PARAMS, VARIATIONS, slotLayout } from './shaders.js?v=2.1.0';

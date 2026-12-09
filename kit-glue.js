@@ -42,7 +42,7 @@ function start() {
   const sections = secs.map((s) => ({ id: s.dataset.tab, title: s.querySelector(':scope > h2').textContent.trim(), icon: ICONS[s.dataset.tab] || 'dot', el: s }));
   const file = sections.find((s) => s.id === 'file'); if (file) file.title = 'Video & presets';
   const kit = window.SnickerKit.create({
-    app: 'Fractility', version: '2.0.0',
+    app: 'Fractility', version: '2.1.0',
     viewer: $('view'),
     sections,
     presets: false,

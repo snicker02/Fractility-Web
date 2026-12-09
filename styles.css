@@ -120,3 +120,5 @@ dialog::backdrop { background: rgba(0,0,0,.6); }
 .sk-legacy .row, .sk-legacy .ctl { margin: 0; }
 .sk-legacy .sub, .sk-legacy .note, .sk-legacy .checks, .sk-legacy .wide, .sk-legacy .grid2, .sk-legacy .credit, .sk-legacy #patchCtl, .sk-legacy .row.pair { grid-column: 1 / -1; }
 .sk-legacy .sub { margin: 0; padding: 0; border: 0; }
+
+.gname { font-size: 11px; color: var(--dim, #8a93a3); align-self: center; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

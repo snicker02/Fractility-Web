@@ -9,7 +9,7 @@
 <script src="https://snicker02.github.io/snicker-kit.js"></script>
 <meta name="description" content="Fractility — fractal video-feedback art in the browser. Two flame-style variations, mixed and fed back into themselves.">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=2.0.0">
+<link rel="stylesheet" href="styles.css?v=2.1.0">
   <meta name="application-name" content="Fractility">
 <script src="snicker-ui.js?v=1.0.1"></script>
 <!-- GoatCounter analytics (privacy-friendly, no cookies) -->
@@ -122,6 +122,7 @@
           <label>TL <input type="color" id="colTL"></label><label>TR <input type="color" id="colTR"></label>
           <label>BL <input type="color" id="colBL"></label><label>BR <input type="color" id="colBR"></label>
         </div>
+        <div class="checks" id="cornerIris"></div>
       </div>
       <div class="sub" data-pat="0"><div class="checks"><label><input type="checkbox" id="showGrid"> Show grid</label></div></div>
       <div class="sub" data-pat="1"><div class="checks"><label><input type="checkbox" id="showCircles"> Show circles</label></div><div id="ctlCircles"></div></div>
@@ -174,6 +175,12 @@
         <div id="ctlKal"></div>
       </div>
       <div class="sub"><div class="subhead">Colour grading</div><div id="ctlGrade"></div></div>
+      <div class="sub">
+        <div class="subhead">Gradient map (Iris)</div>
+        <div class="note">Recolours the picture through a gradient from your Iris library: brightness picks the colour. Amount 0 turns it off.</div>
+        <div class="checks" id="gmapIris"><span class="gname" id="gmapName">none — pick one</span></div>
+        <div id="ctlGmap"></div>
+      </div>
       <div class="sub">
         <div class="subhead">Surface lighting</div>
         <div class="note">Embosses the image and writes the result back into the loop.</div>
@@ -239,7 +246,8 @@
 </dialog>
 
 <script src="https://snicker02.github.io/shared/bridge.js"></script>
-<script type="module" src="main.js?v=2.0.0"></script>
-<script type="module" src="kit-glue.js?v=2.0.0"></script>
+<script src="https://snicker02.github.io/shared/gradients.js"></script>
+<script type="module" src="main.js?v=2.1.0"></script>
+<script type="module" src="kit-glue.js?v=2.1.0"></script>
 </body>
 </html>
