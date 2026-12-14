@@ -1,2 +1,4 @@
 tests/shots/
 __pycache__/
+tools/cf_ref.json
+tools/cf_verify_report.json

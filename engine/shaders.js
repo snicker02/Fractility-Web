@@ -4,9 +4,16 @@
 // uniform arrays (uA / uB). This keeps the program small enough for mobile GPUs, which
 // could never hold the ~600 scalar uniforms of the original Godot monolith.
 
-import { VAR_GLSL, VARIATIONS, PARAMS } from './varlib.js?v=2.1.0';
+import { VAR_GLSL, VARIATIONS, PARAMS } from './varlib.js?v=2.2.0';
+import { isCF, cfVar, cfParam, cfPrelude, cfSlotGlsl, cfGlslReady } from './cflib.js?v=2.2.0';
 
-export const SLOT_VEC4 = 8; // 32 floats per variation slot
+export const SLOT_VEC4 = 16; // up to 64 floats per variation slot (Campfire variations); each program declares only what it uses
+
+/** Variation / parameter lookup across the built-in list (ids 0..) and the Campfire variations (ids 1000..). */
+export const getVar = (id) => (isCF(id) ? cfVar(id) : VARIATIONS[id]);
+export const getParam = (key) => PARAMS[key] || cfParam(key);
+/** vec4s a variation's uniform array needs (built-ins keep the original 8). */
+export const slotVec4 = (id) => (isCF(id) ? Math.max(1, Math.ceil(slotLayout(id).length / 4)) : 8);
 
 const PRECISION = `
 #ifdef GL_FRAGMENT_PRECISION_HIGH
@@ -232,7 +239,7 @@ vec2 ringTexture(int mode, vec2 pu, vec2 pr, float dist, float inner, float oute
 // ---------- token resolution ----------
 /** Uniform layout for a variation: [{key, comp}] where key is a param base or base+'_speed'. */
 export function slotLayout(varId) {
-    const v = VARIATIONS[varId];
+    const v = getVar(varId);
     const keys = [];
     for (const p of v.params) {
         keys.push(p);
@@ -242,10 +249,10 @@ export function slotLayout(varId) {
     return keys;
 }
 
-function resolveBody(varId, arrName) {
+function resolveBody(varId, arrName, text = VAR_GLSL[varId]) {
     const keys = slotLayout(varId);
     const idx = new Map(keys.map((k, i) => [k, i]));
-    return VAR_GLSL[varId].replace(/\$(\w+)/g, (_, name) => {
+    return text.replace(/\$(\w+)/g, (_, name) => {
         if (idx.has(name)) {
             const i = idx.get(name);
             return `${arrName}[${i >> 2}].${'xyzw'[i & 3]}`;
@@ -263,14 +270,21 @@ function starsTerm(varId, arrName) {
 
 // ---------- feedback program ----------
 export function feedbackFragment(idA, idB) {
+    if ((isCF(idA) || isCF(idB)) && !cfGlslReady()) throw new Error('Campfire GLSL not loaded');
+    const cfA = isCF(idA) ? cfSlotGlsl(idA, 'A') : null, cfB = isCF(idB) ? cfSlotGlsl(idB, 'B') : null;
+    const cfGlobals = (cfA || cfB)
+        ? cfPrelude() + (cfA ? resolveBody(idA, 'uA', cfA.fn) : '') + '\n' + (cfB ? resolveBody(idB, 'uB', cfB.fn) : '') + '\n'
+        : '';
+    const bodyA = cfA ? resolveBody(idA, 'uA', cfA.body) : resolveBody(idA, 'uA');
+    const bodyB = cfB ? resolveBody(idB, 'uB', cfB.body) : resolveBody(idB, 'uB');
     return PRECISION + `
 uniform sampler2D previous_frame;
 uniform sampler2D background_texture;
 uniform bool has_background;
 uniform vec2 resolution;
 uniform float time;
-uniform vec4 uA[${SLOT_VEC4}];
-uniform vec4 uB[${SLOT_VEC4}];
+uniform vec4 uA[${slotVec4(idA)}];
+uniform vec4 uB[${slotVec4(idB)}];
 
 uniform int start_pattern_mode;
 uniform float variation_mix;
@@ -329,18 +343,18 @@ uniform float snow_thickness_gen;
 uniform int snow_branch_count;
 uniform float snow_branch_angle;
 uniform float snow_branch_len;
-` + HELPERS + `
+` + HELPERS + cfGlobals + `
 vec2 var_A(vec2 uv) {
     vec2 p = uv;
     {
-${resolveBody(idA, 'uA')}
+${bodyA}
     }
     return uv;
 }
 vec2 var_B(vec2 uv) {
     vec2 p = uv;
     {
-${resolveBody(idB, 'uB')}
+${bodyB}
     }
     return uv;
 }
@@ -706,3 +720,4 @@ void main() { gl_FragColor = texture2D(tex, gl_FragCoord.xy / out_res); }
 `;
 
 export { PARAMS, VARIATIONS };
+export { CF_VARS, CF_SOURCE, isCF, cfIdByName, loadCFGlsl, cfGlslReady } from './cflib.js?v=2.2.0';
