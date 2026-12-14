@@ -1,0 +1,87 @@
+<!doctype html><meta charset=utf-8><title>Campfire variations: WebGL1 port check</title>
+<script type=module>
+// Used by tools/cf_verify.py. For each imported Campfire variation: build the GLSL exactly as the app does
+// (engine/cflib.js cfSlotGlsl: zoom, y flip, outside sentinel), compile it in a real WebGL1 context (Appendix A loop
+// rules apply there), then run the same source in WebGL2 into a float target to read the mapped points back for
+// comparison with Campfire's CPU output (tools/cf_cpu_ref.mjs). Parameters at their defaults, speeds 0.
+import { CF_VARS, cfParam, loadCFGlsl, cfPrelude, cfSlotGlsl } from '../engine/cflib.js';
+
+await loadCFGlsl();
+const VS = 'attribute vec2 aPos; void main(){ gl_Position = vec4(aPos, 0.0, 1.0); }';
+const lit = (v) => { const s = String(Number(v)); return /[.eE]/.test(s) ? s : s + '.0'; };
+function testSource(v, grid) {
+  const g = cfSlotGlsl(v.id, 'A');
+  const sub = (s) => s.replace(/\$(\w+)/g, (m, k) => {
+    if (k.endsWith('_speed') && cfParam(k.slice(0, -6))) return '0.0';
+    if (cfParam(k)) return lit(cfParam(k).def);
+    throw new Error('token ' + k);
+  });
+  const Z = lit(cfParam(v.vk + '___zoom').def);
+  return `precision highp float;
+#define PI 3.14159265358979
+uniform float time;
+uniform vec2 frame_seed;
+${cfPrelude()}
+${sub(g.fn)}
+vec2 var_A(vec2 uv) {
+  vec2 p = uv;
+  {
+${sub(g.body)}
+  }
+  return uv;
+}
+void main() {
+  vec2 ij = floor(gl_FragCoord.xy);
+  vec2 q = vec2(-1.37 + 2.78 * ij.x / ${lit(grid - 1)}, -1.37 + 2.78 * ij.y / ${lit(grid - 1)});
+  vec2 r = var_A(vec2(q.x, -q.y) / ${Z});
+  if (r.x > 5000.0) gl_FragColor = vec4(0.0, 0.0, 1.0, 1.0);
+  else gl_FragColor = vec4(r.x * ${Z}, -r.y * ${Z}, 0.0, 1.0);
+}`;
+}
+function prog(gl, fs) {
+  const mk = (t, s) => { const sh = gl.createShader(t); gl.shaderSource(sh, s); gl.compileShader(sh); return sh; };
+  const v = mk(gl.VERTEX_SHADER, VS), f = mk(gl.FRAGMENT_SHADER, fs);
+  if (!gl.getShaderParameter(f, gl.COMPILE_STATUS)) { const e = gl.getShaderInfoLog(f); gl.deleteShader(v); gl.deleteShader(f); return { err: e }; }
+  const p = gl.createProgram(); gl.attachShader(p, v); gl.attachShader(p, f); gl.bindAttribLocation(p, 0, 'aPos'); gl.linkProgram(p);
+  gl.deleteShader(v); gl.deleteShader(f);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) { const e = gl.getProgramInfoLog(p); gl.deleteProgram(p); return { err: 'link: ' + e }; }
+  return { p };
+}
+const c1 = document.createElement('canvas'), gl1 = c1.getContext('webgl');
+const c2 = document.createElement('canvas'), gl2 = c2.getContext('webgl2');
+gl2.getExtension('EXT_color_buffer_float');
+const buf = gl2.createBuffer(); gl2.bindBuffer(gl2.ARRAY_BUFFER, buf);
+gl2.bufferData(gl2.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl2.STATIC_DRAW);
+gl2.enableVertexAttribArray(0); gl2.vertexAttribPointer(0, 2, gl2.FLOAT, false, 0, 0);
+
+window.verify = (ids, grid) => {
+  const tex = gl2.createTexture(); gl2.bindTexture(gl2.TEXTURE_2D, tex);
+  gl2.texImage2D(gl2.TEXTURE_2D, 0, gl2.RGBA32F, grid, grid, 0, gl2.RGBA, gl2.FLOAT, null);
+  const fb = gl2.createFramebuffer(); gl2.bindFramebuffer(gl2.FRAMEBUFFER, fb);
+  gl2.framebufferTexture2D(gl2.FRAMEBUFFER, gl2.COLOR_ATTACHMENT0, gl2.TEXTURE_2D, tex, 0);
+  gl2.viewport(0, 0, grid, grid);
+  const out = {};
+  for (const id of ids) {
+    const v = CF_VARS.find((x) => x.id === id);
+    let src;
+    try { src = testSource(v, grid); } catch (e) { out[id] = { err: 'build: ' + e.message }; continue; }
+    const t0 = performance.now();
+    const a = prog(gl1, src);
+    if (a.err) { out[id] = { err: 'webgl1: ' + a.err.slice(0, 400) }; continue; }
+    gl1.deleteProgram(a.p);
+    const b = prog(gl2, src);
+    if (b.err) { out[id] = { err: 'webgl2: ' + b.err.slice(0, 400) }; continue; }
+    gl2.useProgram(b.p);
+    const u = gl2.getUniformLocation(b.p, 'time'); if (u) gl2.uniform1f(u, 0);
+    gl2.drawArrays(gl2.TRIANGLES, 0, 3);
+    const px = new Float32Array(grid * grid * 4);
+    gl2.readPixels(0, 0, grid, grid, gl2.RGBA, gl2.FLOAT, px);
+    gl2.deleteProgram(b.p);
+    const res = [];
+    for (let i = 0; i < grid * grid; i++) res.push([px[4 * i], px[4 * i + 1], px[4 * i + 2]]);
+    out[id] = { res, ms: Math.round(performance.now() - t0) };
+  }
+  return JSON.parse(JSON.stringify(out, (k, x) => (typeof x === 'number' && !Number.isFinite(x) ? String(x) : x)));
+};
+window.ready = true;
+</script>

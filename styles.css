@@ -122,3 +122,9 @@ dialog::backdrop { background: rgba(0,0,0,.6); }
 .sk-legacy .sub { margin: 0; padding: 0; border: 0; }
 
 .gname { font-size: 11px; color: var(--dim, #8a93a3); align-self: center; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Find variation */
+.findrow { display: flex; align-items: center; gap: 8px; }
+.findrow input[type=search] { flex: 1; min-width: 0; background: var(--panel2); color: inherit; border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; font: inherit; font-size: 13px; }
+.findrow .note { margin: 0; white-space: nowrap; }
+@media (pointer: coarse) { .findrow input[type=search] { min-height: 36px; font-size: 16px; } }

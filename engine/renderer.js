@@ -2,7 +2,7 @@
 // Two RGBA8 textures are ping-ponged exactly like Godot's ViewportA / ViewportB pair:
 // each step renders the feedback shader into the target while sampling the source.
 
-import { VERT, feedbackFragment, POST_FRAG, COPY_FRAG, SLOT_VEC4 } from './shaders.js?v=2.1.0';
+import { VERT, feedbackFragment, POST_FRAG, COPY_FRAG, SLOT_VEC4 } from './shaders.js?v=2.2.0';
 
 function compile(gl, type, src) {
     const s = gl.createShader(type);
@@ -252,8 +252,9 @@ export class Renderer {
         this._set(p, 'prev_res', [this.w, this.h]);
         this._set(p, 'frame_seed', [Math.random() * 4096, Math.random() * 4096]);
         for (const [k, v] of Object.entries(U)) this._set(p, k, v);
-        const ua = p.uniforms.get('uA'); if (ua) gl.uniform4fv(ua.loc, slotA);
-        const ub = p.uniforms.get('uB'); if (ub) gl.uniform4fv(ub.loc, slotB);
+        // each program declares only the vec4s its variations use: upload exactly that many
+        const ua = p.uniforms.get('uA'); if (ua) gl.uniform4fv(ua.loc, slotA.subarray(0, ua.size * 4));
+        const ub = p.uniforms.get('uB'); if (ub) gl.uniform4fv(ub.loc, slotB.subarray(0, ub.size * 4));
     }
 
     /** One feedback iteration. U = uniform dictionary, slotA/slotB = Float32Array(32). */
@@ -370,4 +371,4 @@ export class Renderer {
     }
 }
 
-export { SLOT_VEC4, PARAMS, VARIATIONS, slotLayout } from './shaders.js?v=2.1.0';
+export { SLOT_VEC4, PARAMS, VARIATIONS, slotLayout, getVar, getParam, CF_VARS, CF_SOURCE, isCF, cfIdByName, loadCFGlsl, cfGlslReady } from './shaders.js?v=2.2.0';

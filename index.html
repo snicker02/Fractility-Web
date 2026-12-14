@@ -9,7 +9,7 @@
 <script src="https://snicker02.github.io/snicker-kit.js"></script>
 <meta name="description" content="Fractility — fractal video-feedback art in the browser. Two flame-style variations, mixed and fed back into themselves.">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=2.1.0">
+<link rel="stylesheet" href="styles.css?v=2.2.0">
   <meta name="application-name" content="Fractility">
 <script src="snicker-ui.js?v=1.0.1"></script>
 <!-- GoatCounter analytics (privacy-friendly, no cookies) -->
@@ -48,6 +48,8 @@
       <h2>Main</h2>
       <div class="row"><label for="varA">Variation A</label><select id="varA" class="varsel"></select></div>
       <div class="row"><label for="varB">Variation B</label><select id="varB" class="varsel"></select></div>
+      <div class="row findrow" data-sk="keep"><label for="varFind">Find variation</label><input id="varFind" type="search" placeholder="name, e.g. julia" autocomplete="off" spellcheck="false"><span id="varFindN" class="note"></span></div>
+      <div class="note">Includes 603 flame variations from Campfire (JWildfire), under “Campfire (JWildfire)”.</div>
       <div class="row"><label for="combineMode">Combine</label>
         <select id="combineMode"><option value="0">Blend coordinates (original)</option><option value="1">IFS — average</option><option value="2">IFS — union (max)</option><option value="3">IFS — patchwork (regions)</option></select></div>
       <div class="note" id="combineNote"></div>
@@ -193,6 +195,7 @@
       <h2>Random</h2>
       <div class="checks col">
         <label><input type="checkbox" id="rndVars"> Variations</label>
+        <label><input type="checkbox" id="rndCF"> Campfire variations too</label>
         <label><input type="checkbox" id="rndParams"> Parameters</label>
         <label><input type="checkbox" id="rndSpeed"> Speeds (animation)</label>
         <label><input type="checkbox" id="rndColors"> Colours</label>
@@ -247,7 +250,7 @@
 
 <script src="https://snicker02.github.io/shared/bridge.js"></script>
 <script src="https://snicker02.github.io/shared/gradients.js"></script>
-<script type="module" src="main.js?v=2.1.0"></script>
-<script type="module" src="kit-glue.js?v=2.1.0"></script>
+<script type="module" src="main.js?v=2.2.0"></script>
+<script type="module" src="kit-glue.js?v=2.2.0"></script>
 </body>
 </html>

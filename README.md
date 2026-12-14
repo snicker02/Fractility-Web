@@ -1,4 +1,4 @@
-# Fractility Web — v1.4.1
+# Fractility Web — v2.2.0
 
 A browser version of the **2D fractal / video-feedback** part of [Fractility](https://github.com/snicker02/Fractility) (the Godot app). It leaves out the 3D part.
 
@@ -10,6 +10,11 @@ Each iteration, two flame-style **variations** (A and B) remap the previous fram
   - classic flame variations: Sinusoidal, Spherical, Swirl, Julian2, Mobius, Clifford, DeJong and more
   - the 13 Rep-Tiles
   - Fractility's own variations: Lazy Mega, Glynn Sim, Nebula, Jigsaw, Chimera (gnarl), Constructivist, Frostbyte, Portal, Janus, Canvas
+- **603 flame variations from [Campfire](https://github.com/snicker02/Campfire)** (the web JWildfire), under *Campfire (JWildfire)* in both variation lists, with a **Find variation** box to narrow the lists by name.
+  - Each one has **Amount** and **Zoom** (how much of flame space the view covers), plus its own JWildfire parameters. Variations that read the transform's affine get **Affine c00…c21** sliders; those that use randomness get **Seed** and **Random**: *Smooth (seeded)* replays one fixed random sequence per pixel, so there's no grain, while *Grain (fixed / live)* draws per pixel.
+  - The GLSL (about 0.5 MB) is only downloaded the first time a Campfire variation is picked.
+  - Random picks them too, 40 % of the time per slot; turn that off under Random → *Campfire variations too*. Their parameters are randomized close to the defaults, since JWildfire variations are sensitive.
+  - Every one was checked numerically: compiled in a real WebGL1 context and run on a 9 × 9 grid of points, with ≥ 90 % of points matching Campfire's own CPU version. Left out (391 of Campfire's 994): variations that need WebGL2 features, lookup tables or per-point state; those that do nothing as a 2D map (identity, constant, 3D-only); and those whose GPU result didn't match, mostly blurs and other random-driven ones.
 - Every animatable parameter has its own **↻ speed** slider, with the same `base + sin(time·speed)` behaviour as the Godot app.
 - **Start patterns:** Gradient + Grid, Circles, Image Input, Perlin Noise, Concentric Rings, Snowflake generator.
   - Image Input also takes **video files and a live camera**.
@@ -73,6 +78,11 @@ index.html            UI markup
 styles.css            desktop + phone (tabbed) layout
 main.js               state, UI, input, loop, presets, randomize
 engine/varlib.js      variation GLSL bodies + parameter metadata (ported from the .gdshader / .tscn)
+engine/cfspec.js      how a Campfire variation becomes a Fractility one: parameter keys, ranges, uniform layout
+engine/cflib.js       Campfire variation registry; loads cfglsl.js on first use; builds each slot's GLSL
+engine/cfmeta.js      GENERATED: the 603 Campfire variations and their parameters (LGPL 2.1, see below)
+engine/cfglsl.js      GENERATED: their GLSL ES 1.00 code (LGPL 2.1, see below)
+tools/                import_campfire.mjs (Campfire -> cfmeta/cfglsl), cf_cpu_ref.mjs + cf_verify.py (numeric check)
 engine/shaders.js     specialised feedback shader builder, post-process, copy
 engine/renderer.js    WebGL1 ping-pong renderer, PNG export
 engine/recorder.js    WebM / MP4 recording, minimal MP4 muxer
@@ -83,7 +93,20 @@ tests/                glslangValidator sweep + headless-Chrome test
 
 The Godot shader passes every parameter of every variation as a separate uniform, for both slots. That adds up to about 600 uniforms, which no mobile WebGL1 driver can hold.
 
-This version builds a small shader for just the current A/B pair. Each slot's parameters are packed into a `vec4[8]` array. Changing a variation recompiles that pair; the result is cached.
+This version builds a small shader for just the current A/B pair. Each slot's parameters are packed into a `vec4` array: 8 for the built-in variations, and only as many as needed (up to 16) for a Campfire one. Changing a variation recompiles that pair; the result is cached.
+
+Campfire variations work in flame coordinates (y up): the slot scales the screen position by Zoom, flips y, runs the JWildfire code and maps the result back. A point the variation hides, or one that runs off to infinity or NaN, becomes "outside", like Jigsaw's lines, so **Black areas** can fill it.
+
+To re-import after Campfire changes (needs a Campfire clone and headless Chrome):
+
+```
+node tools/import_campfire.mjs ../Campfire                     # all candidates
+node tools/cf_cpu_ref.mjs ../Campfire > tools/cf_ref.json      # Campfire's CPU output on a point grid
+python3 tools/cf_verify.py                                     # WebGL1 compile + numeric match -> tools/cf_keep.json
+node tools/import_campfire.mjs ../Campfire --keep=tools/cf_keep.json   # the shipped set
+```
+
+Variation ids for Campfire variations start at 1000; presets also store the variation's name, so they still load if a re-import shifts ids.
 
 All code is GLSL ES 1.00 / WebGL1 with no dependencies.
 
@@ -116,13 +139,15 @@ All code is GLSL ES 1.00 / WebGL1 with no dependencies.
 ## Tests
 
 ```
-node tests/validate-shaders.mjs   # every variation in both slots + post/copy, via glslangValidator (GLSL ES 100)
+node tests/validate-shaders.mjs   # every variation in both slots + post/copy, and every Campfire variation in A, B and A+B, via glslangValidator (GLSL ES 100)
+python3 tests/campfire_test.py ../snicker02.github.io   # headless Chrome with the real kit: lazy loading, Find, panels, presets, every Campfire variation on WebGL1, layouts
 python3 tests/browser_test.py     # headless Chrome: all variations on real WebGL, presets, PNG, WebM/MP4, phone layouts, touch
 SITE=../snicker02.github.io python3 tests/shelf_test.py   # shelf: save, apps.json target, ?shelf= hand-off
 ```
 
 ## Changelog
 
+- **2.2.0** — **603 Campfire variations.** Campfire's (web JWildfire) flame variations, ported to WebGL1 and numerically checked against Campfire's CPU versions, join both variation lists under *Campfire (JWildfire)*. Includes a *Find variation* box, Amount / Zoom / Affine / Seed controls, lazy loading of their GLSL, a *Campfire variations too* option for Random, and presets that store variation names. Uniform arrays are now sized per program.
 - **2.1.0** — **Iris gradients.** Effects → *Gradient map (Iris)* recolours the picture through any gradient from the shared Iris library (Iris… / 🎲 Iris), with Amount, Cycles and Offset; presets remember the gradient. Pattern → *Corners from Iris…* fills the four gradient-corner colours from a gradient.
 - **2.0.0** — Desktop runs on snicker-kit, the shared snicker02 control system loaded from snicker02.github.io: a section rail on the left, each panel section is a floating palette beside the view (compact scrub fields, starred settings, search), and a standard top bar (Theme, Open, Export, Undo/Redo, Random, Reset, app buttons, Shelf, Fullscreen, Help). Export saves any width × height or a size preset as PNG, JPG or WebP. Phones use the kit's docked view with tabs, which replaces the app's own phone tabs. Freeze, Reseed and Rec sit in the top bar; U now toggles the kit's fullscreen view. Export (top bar) renders the frame through the post pass at any size; video and presets stay in Video & presets.
 - **1.4.1** — Connected the shared snicker02 image shelf.
@@ -152,6 +177,8 @@ SITE=../snicker02.github.io python3 tests/shelf_test.py   # shelf: save, apps.js
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+The Campfire variations are the exception: `engine/cfmeta.js` and `engine/cfglsl.js` are generated from [JWildfire](https://github.com/thargor6/JWildfire)'s variations (by Andreas Maschke and the JWildfire contributors) through [Campfire](https://github.com/snicker02/Campfire), and remain under the **GNU LGPL 2.1 or later** ([LICENSE-LGPL-2.1](LICENSE-LGPL-2.1)), like JWildfire and Campfire. They are separate modules the app loads; they can be replaced or regenerated with `tools/import_campfire.mjs`.
 
 ---
 

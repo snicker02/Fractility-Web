@@ -2,10 +2,10 @@
 // A browser port of the 2D feedback/fractal half of Fractility (Godot): two variations (A, B)
 // remap the previous frame, are mixed, post-transformed and blended with a start pattern.
 
-import { Renderer, PARAMS, VARIATIONS, slotLayout, SLOT_VEC4 } from './engine/renderer.js?v=2.1.0';
-import { Recorder, recordingSupport } from './engine/recorder.js?v=2.1.0';
+import { Renderer, PARAMS, VARIATIONS, slotLayout, SLOT_VEC4, getVar, getParam, CF_VARS, isCF, cfIdByName, loadCFGlsl, cfGlslReady } from './engine/renderer.js?v=2.2.0';
+import { Recorder, recordingSupport } from './engine/recorder.js?v=2.2.0';
 
-const VERSION = '2.1.0';
+const VERSION = '2.2.0';
 const LS = { state: 'fractility.state', tab: 'fractility.tab', rnd: 'fractility.rnd', file: 'fractility.file' };
 const $ = (id) => document.getElementById(id);
 const INVERSE_VARIATIONS = [1];
@@ -72,14 +72,25 @@ try {
 const recorder = new Recorder(canvas);
 const slotA = new Float32Array(SLOT_VEC4 * 4), slotB = new Float32Array(SLOT_VEC4 * 4);
 
+/** Value of a variation parameter; Campfire parameters live in S only once touched (defaults otherwise). */
+function pval(base, slot, speed = false) {
+    const v = S[pkey(base, slot, speed)];
+    if (v !== undefined) return Number(v);
+    return speed ? 0 : getParam(base).def;
+}
 function fillSlot(arr, id, slot) {
     arr.fill(0);
     slotLayout(id).forEach((k, i) => {
-        const speed = k.endsWith('_speed') && PARAMS[k.slice(0, -6)] !== undefined;
+        const speed = k.endsWith('_speed') && getParam(k.slice(0, -6)) !== undefined;
         const base = speed ? k.slice(0, -6) : k;
-        const v = Number(S[pkey(base, slot, speed)]);
+        const v = pval(base, slot, speed);
         arr[i] = Number.isFinite(v) ? v : 0;
     });
+}
+/** Fill both slots for the variations the current program was built for (it may lag while Campfire GLSL loads). */
+function fillSlots() {
+    const [a, b] = R.varIds || [S.variation_mode_a_id, S.variation_mode_b_id];
+    fillSlot(slotA, a, 'a'); fillSlot(slotB, b, 'b');
 }
 
 const c4 = (c) => [c.r, c.g, c.b, c.a ?? 1];
@@ -119,11 +130,28 @@ function postUniforms() {
     };
 }
 
+let cfLoading = false;
 function ensureProgram() {
     if (!dirtyProgram) return;
+    const a = S.variation_mode_a_id, b = S.variation_mode_b_id;
+    if ((isCF(a) || isCF(b)) && !cfGlslReady()) {
+        // Campfire variation code is fetched on first use; keep showing the current program meanwhile
+        if (!cfLoading) {
+            cfLoading = true;
+            loadCFGlsl().then(() => { cfLoading = false; }, (e) => {
+                cfLoading = false; console.error(e);
+                toast('Could not load the Campfire variations — using Sinusoidal');
+                if (isCF(S.variation_mode_a_id)) S.variation_mode_a_id = 0;
+                if (isCF(S.variation_mode_b_id)) S.variation_mode_b_id = 0;
+                buildVarPanels(); syncUI(); persist();
+            });
+        }
+        if (!R.varIds) R.setVariations(isCF(a) ? 0 : a, isCF(b) ? 0 : b);
+        return;
+    }
     dirtyProgram = false;
     try {
-        R.setVariations(S.variation_mode_a_id, S.variation_mode_b_id);
+        R.setVariations(a, b);
     } catch (e) {
         console.error(e);
         toast('Shader error — see console');
@@ -331,22 +359,45 @@ function buildStaticUI() {
     // variation selects
     for (const id of ['varA', 'varB']) {
         const sel = $(id);
-        const main = VARIATIONS.filter((v) => !v.tile).sort((a, b) => a.name.localeCompare(b.name));
-        const tiles = VARIATIONS.filter((v) => v.tile).sort((a, b) => a.name.localeCompare(b.name));
-        for (const v of main) { const o = document.createElement('option'); o.value = v.id; o.textContent = v.name; sel.appendChild(o); }
-        const g = document.createElement('optgroup'); g.label = 'Rep-Tiles';
-        for (const v of tiles) { const o = document.createElement('option'); o.value = v.id; o.textContent = v.name; g.appendChild(o); }
-        sel.appendChild(g);
         const key = id === 'varA' ? 'variation_mode_a_id' : 'variation_mode_b_id';
+        fillVarSelect(sel, S[key], '');
         sel.addEventListener('change', () => { S[key] = parseInt(sel.value, 10); dirtyProgram = true; buildVarPanels(); persist(); });
-        bound.push({ sync() { sel.value = String(S[key]); } });
+        bound.push({ sync() { if (!sel.querySelector(`option[value="${S[key]}"]`)) fillVarSelect(sel, S[key], $('varFind').value); sel.value = String(S[key]); } });
     }
+    // "Find variation": narrows both lists (650 entries with the Campfire set); the chosen one always stays listed
+    $('varFind').addEventListener('input', () => {
+        const q = $('varFind').value;
+        fillVarSelect($('varA'), S.variation_mode_a_id, q);
+        fillVarSelect($('varB'), S.variation_mode_b_id, q);
+        const n = $('varA').options.length;
+        $('varFindN').textContent = q.trim() ? `${n} match${n === 1 ? '' : 'es'}` : '';
+    });
     document.querySelectorAll('[data-defaults]').forEach((b) => b.addEventListener('click', () => {
         const slot = b.dataset.defaults;
-        const v = VARIATIONS[S[slot === 'a' ? 'variation_mode_a_id' : 'variation_mode_b_id']];
-        for (const p of v.params) { S[pkey(p, slot)] = PARAMS[p].def; S[pkey(p, slot, true)] = 0; }
+        const v = getVar(S[slot === 'a' ? 'variation_mode_a_id' : 'variation_mode_b_id']);
+        for (const p of v.params) { S[pkey(p, slot)] = getParam(p).def; S[pkey(p, slot, true)] = 0; }
         syncUI(); persist();
     }));
+}
+
+const VAR_GROUPS = [
+    ['', VARIATIONS.filter((v) => !v.tile)],
+    ['Rep-Tiles', VARIATIONS.filter((v) => v.tile)],
+    ['Campfire (JWildfire)', CF_VARS],
+].map(([label, list]) => [label, [...list].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))]);
+function fillVarSelect(sel, current, query) {
+    const q = String(query || '').trim().toLowerCase();
+    sel.textContent = '';
+    for (const [label, list] of VAR_GROUPS) {
+        const host = label ? document.createElement('optgroup') : sel;
+        if (label) host.label = label;
+        for (const v of list) {
+            if (q && v.id !== current && !v.name.toLowerCase().includes(q)) continue;
+            const o = document.createElement('option'); o.value = v.id; o.textContent = v.name; host.appendChild(o);
+        }
+        if (label && host.children.length) sel.appendChild(host);
+    }
+    sel.value = String(current);
 }
 
 // ------------------------------------------------------------------ variation panels
@@ -358,12 +409,19 @@ function buildVarPanels() {
         for (const c of varBound[slot]) { const i = bound.indexOf(c); if (i >= 0) bound.splice(i, 1); }
         varBound[slot] = [];
         host.innerHTML = '';
-        const v = VARIATIONS[S[slot === 'a' ? 'variation_mode_a_id' : 'variation_mode_b_id']];
-        $(slot === 'a' ? 'varAName' : 'varBName').textContent = v.name + (v.tile ? '  (Rep-Tile)' : '');
+        const v = getVar(S[slot === 'a' ? 'variation_mode_a_id' : 'variation_mode_b_id']);
+        $(slot === 'a' ? 'varAName' : 'varBName').textContent = v.name + (v.tile ? '  (Rep-Tile)' : v.cf ? '  (Campfire / JWildfire)' : '');
         const before = bound.length;
         if (!v.params.length) host.innerHTML = '<div class="note">No parameters.</div>';
+        if (v.cf) {
+            // Campfire parameters enter the state when their variation is first shown
+            for (const base of v.params) {
+                if (S[pkey(base, slot)] === undefined) S[pkey(base, slot)] = getParam(base).def;
+                if (v.speeds.includes(base) && S[pkey(base, slot, true)] === undefined) S[pkey(base, slot, true)] = 0;
+            }
+        }
         for (const base of v.params) {
-            const p = PARAMS[base];
+            const p = getParam(base);
             if (p.opts) dropdown(host, pkey(base, slot), p.label, p.opts);
             else slider(host, pkey(base, slot), { label: p.label, min: p.min, max: p.max, step: p.step });
             if (v.speeds.includes(base)) {
@@ -461,7 +519,11 @@ function randomize() {
     if (o.vars) {
         // same odds as Fractility: every main variation, plus one "Rep-Tiles" entry that picks a tile
         const main = VARIATIONS.filter((v) => !v.tile), tiles = VARIATIONS.filter((v) => v.tile);
-        const pick = () => { const i = Math.floor(Math.random() * (main.length + 1)); return i < main.length ? main[i].id : tiles[Math.floor(Math.random() * tiles.length)].id; };
+        // with "Campfire variations" on, each slot has a 40 % chance of one of those (there are far more of them)
+        const pick = () => {
+            if (o.cf && Math.random() < 0.4) return CF_VARS[Math.floor(Math.random() * CF_VARS.length)].id;
+            const i = Math.floor(Math.random() * (main.length + 1)); return i < main.length ? main[i].id : tiles[Math.floor(Math.random() * tiles.length)].id;
+        };
         S.variation_mode_a_id = pick(); S.variation_mode_b_id = pick();
         dirtyProgram = true;
     }
@@ -470,10 +532,21 @@ function randomize() {
     S.feedback_amount = target;
     if (o.params) {
         for (const slot of ['a', 'b']) {
-            const v = VARIATIONS[S[slot === 'a' ? 'variation_mode_a_id' : 'variation_mode_b_id']];
+            const v = getVar(S[slot === 'a' ? 'variation_mode_a_id' : 'variation_mode_b_id']);
             for (const base of v.params) {
-                const p = PARAMS[base];
-                S[pkey(base, slot)] = p.opts ? Math.floor(Math.random() * p.opts.length) : rnd(p.min, p.max);
+                const p = getParam(base);
+                if (v.cf) {
+                    // JWildfire parameters are sensitive and their ranges are guesses: stay near the defaults
+                    const sfx = base.slice(v.vk.length);
+                    let x;
+                    if (sfx === '___amount') x = rnd(0.6, 1.4);
+                    else if (sfx === '___zoom') x = rnd(1.5, 5);
+                    else if (sfx === '___rmode') x = 0;
+                    else if (sfx === '___seed') x = Math.random();
+                    else if (p.int) x = Math.min(p.max, Math.max(p.min, p.def + Math.round(rnd(-1.4, 1.4))));
+                    else x = p.def + (p.max - p.min) * rnd(-0.15, 0.15);
+                    S[pkey(base, slot)] = x;
+                } else S[pkey(base, slot)] = p.opts ? Math.floor(Math.random() * p.opts.length) : rnd(p.min, p.max);
                 if (v.speeds.includes(base)) S[pkey(base, slot, true)] = o.speed ? rnd(-0.1, 0.1) : 0;
             }
         }
@@ -484,10 +557,10 @@ function randomize() {
     reseed();
     persist();
 }
-let randOpts = { vars: true, params: true, speed: false, colors: true, startup: false };
+let randOpts = { vars: true, cf: true, params: true, speed: false, colors: true, startup: false };
 function buildRandomUI() {
     try { Object.assign(randOpts, JSON.parse(localStorage.getItem(LS.rnd) || '{}')); } catch (_) { /* ignore */ }
-    const map = { rndVars: 'vars', rndParams: 'params', rndSpeed: 'speed', rndColors: 'colors', rndStartup: 'startup' };
+    const map = { rndVars: 'vars', rndCF: 'cf', rndParams: 'params', rndSpeed: 'speed', rndColors: 'colors', rndStartup: 'startup' };
     for (const [id, k] of Object.entries(map)) {
         const el = $(id); el.checked = !!randOpts[k];
         el.addEventListener('change', () => { randOpts[k] = el.checked; try { localStorage.setItem(LS.rnd, JSON.stringify(randOpts)); } catch (_) { /* ignore */ } });
@@ -503,8 +576,19 @@ function updateFreezeBtn() {
 // ------------------------------------------------------------------ presets (Fractility-compatible JSON)
 function gatherPreset() {
     const d = { version: 'web-' + VERSION, app: 'Fractility Web', is_3d_view: false };
-    for (const [k, v] of Object.entries(S)) d[k] = (v && typeof v === 'object') ? { ...v } : v;
+    // Campfire parameters: only those of the two variations in use (the state keeps every one touched)
+    const live = new Set();
+    for (const [slot, id] of [['a', S.variation_mode_a_id], ['b', S.variation_mode_b_id]]) {
+        const v = getVar(id);
+        if (v && v.cf) for (const base of v.params) { live.add(pkey(base, slot)); live.add(pkey(base, slot, true)); }
+    }
+    for (const [k, v] of Object.entries(S)) {
+        if (k.startsWith('cf_') && !live.has(k)) continue;
+        d[k] = (v && typeof v === 'object') ? { ...v } : v;
+    }
     d.variation_mode_a = S.variation_mode_a_id; d.variation_mode_b = S.variation_mode_b_id;
+    // ids of Campfire variations can move when the set is re-imported: the name is what identifies them
+    for (const [slot, id] of [['a', S.variation_mode_a_id], ['b', S.variation_mode_b_id]]) if (isCF(id)) d[`variation_mode_${slot}_cf`] = getVar(id).name;
     return d;
 }
 function applyPreset(data, quiet = false) {
@@ -512,7 +596,12 @@ function applyPreset(data, quiet = false) {
     const base = defaultState();
     const next = { ...base };
     for (const [k, v] of Object.entries(data)) {
-        if (!(k in base)) continue;
+        if (!(k in base)) {
+            // a Campfire variation parameter (name_a / name_a_speed) that this version knows
+            const m = /^(cf_\w+?)_[ab](_speed)?$/.exec(k);
+            if (m && getParam(m[1]) && Number.isFinite(Number(v))) next[k] = Number(v);
+            continue;
+        }
         const ref = base[k];
         if (ref && typeof ref === 'object') {
             if (v && typeof v === 'object') next[k] = 'r' in ref ? col(+v.r || 0, +v.g || 0, +v.b || 0, v.a ?? 1) : v2(+v.x || 0, +v.y || 0);
@@ -523,8 +612,15 @@ function applyPreset(data, quiet = false) {
     if (data.variation_mode_a_id === undefined && data.variation_mode_a !== undefined) next.variation_mode_a_id = +data.variation_mode_a;
     if (data.variation_mode_b_id === undefined && data.variation_mode_b !== undefined) next.variation_mode_b_id = +data.variation_mode_b;
     // Godot booleans for variation mirrors / dropdowns arrive as floats already; clamp ids
+    for (const slot of ['a', 'b']) {
+        const nm = data[`variation_mode_${slot}_cf`];
+        if (typeof nm !== 'string') continue;
+        const id = cfIdByName(nm);
+        if (id !== undefined) next[`variation_mode_${slot}_id`] = id;
+        else { if (!quiet) toast(`Preset uses the Campfire variation “${nm}”, which isn’t in this version — using Sinusoidal`); next[`variation_mode_${slot}_id`] = 0; }
+    }
     for (const k of ['variation_mode_a_id', 'variation_mode_b_id']) {
-        if (!VARIATIONS[next[k]]) { if (!quiet) toast('Preset uses a variation not in the web version (' + next[k] + ') — using Sinusoidal'); next[k] = 0; }
+        if (!getVar(next[k])) { if (!quiet) toast('Preset uses a variation not in the web version (' + next[k] + ') — using Sinusoidal'); next[k] = 0; }
     }
     if (next.start_pattern_mode < 0 || next.start_pattern_mode > 5) next.start_pattern_mode = 0;
     // Presets from the Godot app predate feed modes: load them with the original overlay feed so they look the same.
@@ -600,7 +696,7 @@ async function renderPNG(w, h) {
     const k = Math.min(1, R.maxTex / Math.max(w, h));
     w = Math.round(w * k); h = Math.round(h * k);
     ensureProgram();
-    fillSlot(slotA, S.variation_mode_a_id, 'a'); fillSlot(slotB, S.variation_mode_b_id, 'b');
+    fillSlots();
     const img = R.renderStill(feedbackUniforms(), postUniforms(), slotA, slotB, w, h);
     const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
     c.getContext('2d').putImageData(new ImageData(img.data, img.width, img.height), 0, 0);
@@ -814,7 +910,7 @@ new ResizeObserver(() => { if (!recorder.active) resizeToView(); }).observe($('v
 // ------------------------------------------------------------------ loop
 function iterate(stepDt) {
     if (!S.animation_paused) time += stepDt;
-    fillSlot(slotA, S.variation_mode_a_id, 'a'); fillSlot(slotB, S.variation_mode_b_id, 'b');
+    fillSlots();
     R.step(feedbackUniforms(), slotA, slotB);
     itN++;
 }
@@ -927,6 +1023,6 @@ function boot() {
     reseed();
     if (!R.hasHighp) toast('This GPU lacks highp floats — some variations may look blocky.', 4000);
     requestAnimationFrame(frame);
-    window.__fractility = { get S() { return S; }, R, applyPreset, gatherPreset, randomize, reseed, recorder, step: () => { ensureProgram(); iterate(0.05); R.present(postUniforms()); }, VERSION };
+    window.__fractility = { get S() { return S; }, R, applyPreset, gatherPreset, randomize, reseed, recorder, step: () => { ensureProgram(); iterate(0.05); R.present(postUniforms()); }, VERSION, loadCF: loadCFGlsl, CF_VARS, ensureProgram, renderPNG };
 }
 boot();
