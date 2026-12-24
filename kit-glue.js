@@ -1,4 +1,4 @@
-/* Fractility on snicker-kit, the shared snicker02 desktop controls (loaded from the site root). Each panel section
+/* Fractility on snicker-kit, the shared snicker02 desktop controls (its own copy in kit/, with the Simple / My setup / Full setups). Each panel section
    becomes a kit section (a floating palette on desktop, a tab on phones); the kit turns its sliders, toggles, lists
    and colours into compact fields that drive the original inputs, so main.js keeps working as it is.
    MIT License, Copyright (c) 2026 Brad Stefanov (snicker02) */
@@ -29,7 +29,7 @@ function skSave(canvas, o, base) {
 
 function start() {
   if (!window.SnickerKit) {
-    document.body.insertAdjacentHTML('afterbegin', '<p style="padding:30px;font:15px system-ui;color:#ddd;background:#111;margin:0">The shared controls (snicker-kit.js) did not load from snicker02.github.io.</p>');
+    document.body.insertAdjacentHTML('afterbegin', '<p style="padding:30px;font:15px system-ui;color:#ddd;background:#111;margin:0">The controls (kit/snicker-kit.js) did not load.</p>');
     return;
   }
   const F = window.fractilityKit;
@@ -41,8 +41,36 @@ function start() {
   const ICONS = { main: 'layers', pattern: 'shape', vara: 'warp', varb: 'warp', escape: 'lens', effects: 'post', random: 'random', file: 'anim' };
   const sections = secs.map((s) => ({ id: s.dataset.tab, title: s.querySelector(':scope > h2').textContent.trim(), icon: ICONS[s.dataset.tab] || 'dot', el: s }));
   const file = sections.find((s) => s.id === 'file'); if (file) file.title = 'Video & presets';
+  const render = async (w, h) => {
+    const { blob } = await F.renderPNG(w, h), bmp = await createImageBitmap(blob);
+    const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height; c.getContext('2d').drawImage(bmp, 0, 0);
+    return skFit(c, w, h);
+  };
+  // what Simple and My setup show: controls go by their ids, button rows by data-item (index.html)
+  const B = F.pic.btn, on = 'On the picture', TOP = 'Top bar';
+  const levels = {
+    simple: ['top.undo', 'top.export', 'bar.looks', 'bar.more', 'bar.evolve', 'bar.surprise', 'bar.play', 'bar.view'],
+    labels: { export: 'Save' },
+    save: async () => {
+      const [vw, vh] = F.size(), k = 2880 / Math.max(vw, vh), w = Math.round(vw * k), h = Math.round(vh * k); kit.toast('Saving…'); await new Promise((r) => setTimeout(r, 60));
+      try { await skSave(await render(w, h), { ext: 'png', mime: 'image/png' }, 'fractility'); kit.toast('Saved ' + w + ' × ' + h); } catch (e) { console.error(e); kit.toast('Saving did not work: ' + e.message); }
+    },
+    items: [
+      { id: 'bar.looks', label: 'Looks', group: on, tip: 'Ready-made pictures to start from', els: [B.looks] },
+      { id: 'bar.more', label: 'More like this', group: on, tip: 'Eight variations to pick from', els: [B.more] },
+      { id: 'bar.evolve', label: 'Evolve', group: on, tip: 'Change it a little', els: [B.evolve] },
+      { id: 'bar.surprise', label: 'Surprise me', group: on, tip: 'A brand-new picture', els: [B.surprise] },
+      { id: 'bar.play', label: 'Play and pause', group: on, tip: 'Stops the feedback', els: [B.play] },
+      { id: 'bar.view', label: 'Reset view', group: on, tip: 'Shows once you have moved', els: [B.view] },
+      { id: 'hint', label: 'How to move the picture', group: on, tip: 'In the corner', els: [$('hint')] },
+      { id: 'top.freeze', label: 'Freeze', group: TOP, tip: 'The same as Pause', els: [$('btnFreeze')] },
+      { id: 'top.reseed', label: 'Reseed', group: TOP, tip: 'Start the feedback again', els: [$('btnReseed')] },
+      { id: 'top.rec', label: 'Record', group: TOP, tip: 'Films the view (MP4 or WebM)', els: [$('btnRec')] }
+    ],
+    note: false   // a look sets dozens of values: "hidden in use" would always be on
+  };
   const kit = window.SnickerKit.create({
-    app: 'Fractility', version: '2.2.0',
+    app: 'Fractility', levels, state: F.state, version: '2.3.0',
     viewer: $('view'),
     sections,
     presets: false,
@@ -57,10 +85,7 @@ function start() {
       source: () => F.size(),
       run: async (o) => {
         try {
-          const { blob } = await F.renderPNG(o.w, o.h);
-          const bmp = await createImageBitmap(blob);
-          const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height; c.getContext('2d').drawImage(bmp, 0, 0);
-          await skSave(skFit(c, o.w, o.h), o, 'fractility'); kit.toast('Saved ' + o.w + ' × ' + o.h);
+          await skSave(await render(o.w, o.h), o, 'fractility'); kit.toast('Saved ' + o.w + ' × ' + o.h);
         } catch (e) { kit.toast('Export failed: ' + e.message); }
       }
     },

@@ -2,10 +2,13 @@
 // A browser port of the 2D feedback/fractal half of Fractility (Godot): two variations (A, B)
 // remap the previous frame, are mixed, post-transformed and blended with a start pattern.
 
-import { Renderer, PARAMS, VARIATIONS, slotLayout, SLOT_VEC4, getVar, getParam, CF_VARS, isCF, cfIdByName, loadCFGlsl, cfGlslReady } from './engine/renderer.js?v=2.2.0';
-import { Recorder, recordingSupport } from './engine/recorder.js?v=2.2.0';
+import { Renderer, PARAMS, VARIATIONS, slotLayout, SLOT_VEC4, getVar, getParam, CF_VARS, isCF, cfIdByName, loadCFGlsl, cfGlslReady } from './engine/renderer.js?v=2.3.0';
+import { Recorder, recordingSupport } from './engine/recorder.js?v=2.3.0';
+import { breed, surprise } from './engine/looks.js?v=2.3.0';
+import { LOOKS } from './engine/looklist.js?v=2.3.0';
+import { OnPicture, pixels } from './ui/onpicture.js?v=2.3.0';
 
-const VERSION = '2.2.0';
+const VERSION = '2.3.0';
 const LS = { state: 'fractility.state', tab: 'fractility.tab', rnd: 'fractility.rnd', file: 'fractility.file' };
 const $ = (id) => document.getElementById(id);
 const INVERSE_VARIATIONS = [1];
@@ -56,6 +59,10 @@ function defaultState() {
 }
 
 let S = defaultState();
+// what dragging and zooming change, as the picture was picked: for Reset view
+const MOVES = ['pre_scale', 'pre_rotation', 'pre_translate', 'post_scale', 'post_rotation', 'post_translate', 'translate_a', 'translate_b'];
+const moves = (s = S) => Object.fromEntries(MOVES.map((k) => [k, typeof s[k] === 'object' ? { ...s[k] } : s[k]]));
+let home = moves();
 let time = 0;            // shader time, as in Fractility (reset by reseed)
 let frozen = false;      // stops iterating entirely (top-bar Freeze)
 let dirtyProgram = true;
@@ -161,6 +168,7 @@ function ensureProgram() {
 // ------------------------------------------------------------------ helpers
 let toastTimer = 0;
 function toast(msg, ms = 2200) {
+    if (window.__kit) { window.__kit.toast(msg); return; }
     const t = $('toast');
     t.textContent = msg; t.hidden = false;
     clearTimeout(toastTimer);
@@ -184,7 +192,7 @@ function download(blob, name) {
 let saveTimer = 0;
 function persist() {
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => { try { localStorage.setItem(LS.state, JSON.stringify(gatherPreset())); } catch (_) { /* quota */ } }, 400);
+    saveTimer = setTimeout(() => { try { localStorage.setItem(LS.state, JSON.stringify(gatherPreset())); } catch (_) { /* quota */ } if (window.__kit) window.__kit.commit(); }, 400);
 }
 
 // ------------------------------------------------------------------ control builders
@@ -230,7 +238,7 @@ function dropdown(parent, key, label, options) {
     row.className = 'ctl';
     const lab = document.createElement('label');
     lab.textContent = label;
-    const sel = document.createElement('select');
+    const sel = document.createElement('select'); sel.id = 'c_' + key; lab.htmlFor = sel.id;
     options.forEach((t, i) => { const o = document.createElement('option'); o.value = i; o.textContent = t; sel.appendChild(o); });
     sel.addEventListener('change', () => { S[key] = parseInt(sel.value, 10); persist(); });
     row.append(lab, sel);
@@ -501,7 +509,7 @@ function setupIris() {
 function reseed() { time = 0; }
 
 function resetAll() {
-    S = defaultState();
+    S = defaultState(); home = moves();
     dirtyProgram = true;
     frozen = false;
     buildVarPanels();
@@ -591,7 +599,8 @@ function gatherPreset() {
     for (const [slot, id] of [['a', S.variation_mode_a_id], ['b', S.variation_mode_b_id]]) if (isCF(id)) d[`variation_mode_${slot}_cf`] = getVar(id).name;
     return d;
 }
-function applyPreset(data, quiet = false) {
+/** A whole state from a preset, with everything it leaves out at its default */
+function readPreset(data, quiet = false) {
     if (!data || typeof data !== 'object') throw new Error('Not a preset');
     const base = defaultState();
     const next = { ...base };
@@ -637,7 +646,11 @@ function applyPreset(data, quiet = false) {
     for (const s of ['a', 'b']) if (data['glynn_tear_' + s] === undefined && fromGodot) next['glynn_tear_' + s] = 0; // original sand
     next.feed_fade = Math.max(0, next.feed_fade);
     next.feedback_amount = Math.min(next.feedback_max, Math.max(next.feedback_min, next.feedback_amount));
-    S = next;
+    return next;
+}
+function applyPreset(data, quiet = false) {
+    S = readPreset(data, quiet);
+    home = data.home && typeof data.home === 'object' ? structuredClone(data.home) : moves();
     dirtyProgram = true;
     buildVarPanels();
     syncUI();
@@ -704,7 +717,43 @@ async function renderPNG(w, h) {
     return { blob, width: img.width, height: img.height };
 }
 
-window.fractilityKit = { size: () => [R.w, R.h], renderPNG };   // for kit-glue.js
+// ------------------------------------------------------------------ looks: pictures, variations, Evolve, Surprise me (ui/onpicture.js)
+// A look is { p }: a preset (gatherPreset), with the view it was framed with in p.home.
+const lookOf = (s, h) => { const was = S; S = s; try { return { p: { ...gatherPreset(), home: h || moves(s) } }; } finally { S = was; } };
+const blank = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+async function drawLook(look, w, h) {
+    const s = readPreset(look.p, true), ids = [s.variation_mode_a_id, s.variation_mode_b_id];
+    if (ids.some(isCF) && !cfGlslReady()) await loadCFGlsl();
+    const was = S, t0 = time, a = new Float32Array(SLOT_VEC4 * 4), b = new Float32Array(SLOT_VEC4 * 4);
+    try {
+        S = s; fillSlot(a, ids[0], 'a'); fillSlot(b, ids[1], 'b');
+        const post = postUniforms(); if (s.gmap_id !== gmapLoaded) post.gmap_amount = 0;
+        return pixels(R.renderLook(ids, (i) => { time = s.animation_paused ? 0 : (i + 1) * 0.05; return feedbackUniforms(); }, post, a, b, w, h, w > 400 ? 120 : w < 120 ? 40 : 60), w, h);
+    } catch (e) { console.warn(e); return blank(w, h); }   // a variation this GPU cannot build: an empty picture is passed over
+    finally { S = was; time = t0; }
+}
+function adoptLook(look) { frozen = false; updateFreezeBtn(); applyPreset(look.p, true); if (window.__kit) window.__kit.commit(); }
+const pic = new OnPicture({
+    version: VERSION, stage: $('view'), aspect: () => R.w / R.h, toast, ready: () => !recorder.active,
+    looks: () => [['', LOOKS.map((l) => ({ key: l.name, name: l.name }))]],
+    pick: (k) => { const l = LOOKS.find((q) => q.name === k); if (l) adoptLook(lookOf(readPreset({ version: 'web-', ...l.p }, true))); },
+    state: () => ({ p: { ...gatherPreset(), home: structuredClone(home) } }), adopt: adoptLook, draw: drawLook,
+    breed: (l, k) => { const s = readPreset(l.p, true), n = breed(s, k), h = l.p.home || moves(s), o = moves(n); for (const m of MOVES) if (JSON.stringify(h[m]) !== JSON.stringify(s[m])) o[m] = h[m]; return lookOf(n, o); },
+    surprise: async () => {
+        // averaging many passes flattens the light: look at it small, then spread its lights and darks out
+        const s = surprise(defaultState(), S.start_pattern_mode === 2 && R.hasBg), q = (await drawLook(lookOf(s), 96, 60)).getContext('2d').getImageData(0, 0, 96, 60).data, v = [];
+        for (let i = 0; i < q.length; i += 4) v.push((q[i] + q[i + 1] + q[i + 2]) / 765);
+        v.sort((x, y) => x - y); const lo = v[Math.floor(v.length * 0.04)], hi = v[Math.floor(v.length * 0.96)], w = Math.max(0.02, hi - lo);
+        const c = Math.min(4, Math.max(1, 0.72 / w)); s.contrast = +c.toFixed(2);
+        s.brightness = +Math.min(2.5, Math.max(0.5, 0.5 / Math.max(0.05, (lo + hi) / 2))).toFixed(2); s.contrast = +Math.min(4, Math.max(1, c / s.brightness)).toFixed(2); s.saturation = +(0.95 + Math.random() * 0.25).toFixed(2);
+        return lookOf(s);
+    },
+    moved: () => MOVES.some((k) => JSON.stringify(S[k]) !== JSON.stringify(home[k])),
+    resetView: () => { Object.assign(S, structuredClone(home)); syncUI(); reseed(); persist(); },
+    playing: () => !frozen, toggle: () => { frozen = !frozen; updateFreezeBtn(); }
+});
+
+window.fractilityKit = { pic, state: { get: () => ({ ...gatherPreset(), home: structuredClone(home) }), set: (p) => applyPreset(p, true) }, size: () => [R.w, R.h], renderPNG };   // for kit-glue.js
 async function savePNG() {
     try {
         const sel = $('saveW').value, asp = $('saveAspect').value;
@@ -894,7 +943,7 @@ COARSE.addEventListener('change', updateHint);
 // ------------------------------------------------------------------ sizing
 let resMode = 'dpr';
 function resizeToView() {
-    const r = $('view').getBoundingClientRect();
+    const r = canvas.getBoundingClientRect();   // css/simple.css ends it above the buttons on phones held sideways
     if (r.width < 2 || r.height < 2) return;
     const dpr = window.devicePixelRatio || 1;
     const k = resMode === 'dpr' ? Math.min(2, dpr) : parseFloat(resMode);
@@ -905,7 +954,7 @@ function resizeToView() {
     R.resize(w, h);
     updateRecInfo();
 }
-new ResizeObserver(() => { if (!recorder.active) resizeToView(); }).observe($('view'));
+new ResizeObserver(() => { if (!recorder.active) resizeToView(); }).observe(canvas);
 
 // ------------------------------------------------------------------ loop
 function iterate(stepDt) {
@@ -991,6 +1040,8 @@ function boot() {
     $('btnCam').addEventListener('click', useCamera);
     $('btnClearImg').addEventListener('click', () => { stopLive(); R.clearBackground(); $('imgInfo').textContent = 'No source loaded.'; reseed(); });
 
+    $('btnLooks').addEventListener('click', () => pic.openLooks());
+    $('btnGrid').addEventListener('click', () => pic.openGrid(false));
     $('btnPresetSave').addEventListener('click', () => {
         download(new Blob([JSON.stringify(gatherPreset(), null, 1)], { type: 'application/json' }), `fractility_preset_${stamp()}.json`);
     });

@@ -1,8 +1,8 @@
 // Fractility Web — Campfire (JWildfire) variations: the registry the app sees, and their GLSL, loaded on first use.
 // cfmeta.js (small) is always loaded so the lists and presets know every variation; cfglsl.js (~0.5 MB) is fetched
 // only when a Campfire variation is first picked.
-import { CF_SOURCE, CF_TABLE } from './cfmeta.js?v=2.2.0';
-import { CF_ID0, cfDefs, cfTok, cfCore, cfUnpack } from './cfspec.js?v=2.2.0';
+import { CF_SOURCE, CF_TABLE } from './cfmeta.js?v=2.3.0';
+import { CF_ID0, cfDefs, cfTok, cfCore, cfUnpack } from './cfspec.js?v=2.3.0';
 
 export { CF_SOURCE, CF_ID0 };
 export const isCF = (id) => id >= CF_ID0;
@@ -29,7 +29,7 @@ export const cfIdByName = (name) => BYNAME.get(name);
 let lib = null, libP = null;
 /** Fetch the GLSL (once). Resolves when cfGlslReady() is true. */
 export function loadCFGlsl() {
-    if (!libP) libP = import('./cfglsl.js?v=2.2.0').then((m) => { lib = m; return m; }).catch((e) => { libP = null; throw e; });
+    if (!libP) libP = import('./cfglsl.js?v=2.3.0').then((m) => { lib = m; return m; }).catch((e) => { libP = null; throw e; });
     return libP;
 }
 export const cfGlslReady = () => lib !== null;

@@ -5,11 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0d0e12">
 <title>Fractility</title>
-<link rel="stylesheet" href="https://snicker02.github.io/snicker-kit.css">
-<script src="https://snicker02.github.io/snicker-kit.js"></script>
+<link rel="stylesheet" href="kit/snicker-kit.css?v=2.3.0">
+<script src="kit/snicker-kit.js?v=2.3.0"></script>
 <meta name="description" content="Fractility — fractal video-feedback art in the browser. Two flame-style variations, mixed and fed back into themselves.">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=2.2.0">
+<link rel="stylesheet" href="styles.css?v=2.3.0">
+<link rel="stylesheet" href="css/simple.css?v=2.3.0">
   <meta name="application-name" content="Fractility">
 <script src="snicker-ui.js?v=1.0.1"></script>
 <!-- GoatCounter analytics (privacy-friendly, no cookies) -->
@@ -67,7 +68,7 @@
       </div>
       <div class="sub">
         <div class="subhead">Feedback range</div>
-        <div class="row pair"><label>Min</label><input type="number" id="fbMin" step="0.01" min="0" max="1"><label>Max</label><input type="number" id="fbMax" step="0.01" min="0" max="1"></div>
+        <div class="row pair" data-item="fbRange" data-item-label="Feedback range"><label>Min</label><input type="number" id="fbMin" step="0.01" min="0" max="1"><label>Max</label><input type="number" id="fbMax" step="0.01" min="0" max="1"></div>
       </div>
       <div class="sub">
         <div class="subhead">Drag moves</div>
@@ -79,7 +80,7 @@
         </div>
         <div class="checks">
           <label><input type="checkbox" id="resetOnDrag"> Reseed on release</label>
-          <button id="btnCenter" class="small">Re-center all</button>
+          <span data-item="btnCenter" data-item-label="Re-center all"><button id="btnCenter" class="small">Re-center all</button></span>
         </div>
       </div>
       <div class="sub">
@@ -124,19 +125,19 @@
           <label>TL <input type="color" id="colTL"></label><label>TR <input type="color" id="colTR"></label>
           <label>BL <input type="color" id="colBL"></label><label>BR <input type="color" id="colBR"></label>
         </div>
-        <div class="checks" id="cornerIris"></div>
+        <div class="checks" id="cornerIris" data-item="cornerIris" data-item-label="Corners from Iris"></div>
       </div>
       <div class="sub" data-pat="0"><div class="checks"><label><input type="checkbox" id="showGrid"> Show grid</label></div></div>
       <div class="sub" data-pat="1"><div class="checks"><label><input type="checkbox" id="showCircles"> Show circles</label></div><div id="ctlCircles"></div></div>
       <div class="sub" data-pat="4"><div id="ctlRings"></div></div>
       <div class="sub" data-pat="2">
         <div class="subhead">Image / video input</div>
-        <div class="checks">
+        <div class="checks" data-item="imgSource" data-item-label="Load image or video, camera">
           <button id="btnLoadImg" class="small">Load image or video…</button>
           <button id="btnCam" class="small">Use camera</button>
           <button id="btnClearImg" class="small">Clear</button>
         </div>
-        <div class="note" id="imgInfo">No source loaded.</div>
+        <div class="note" id="imgInfo" data-with="imgSource">No source loaded.</div>
         <input type="file" id="fileImg" accept="image/*,video/*" hidden>
         <div id="ctlImage"></div>
       </div>
@@ -149,16 +150,16 @@
 
     <section class="sec" data-tab="vara">
       <h2>Var A</h2>
-      <div class="varhead" id="varAName"></div>
+      <div class="varhead" id="varAName" data-with="varA"></div>
       <div id="ctlVarA"></div>
-      <div class="checks"><button class="small" data-defaults="a">Defaults for this variation</button></div>
+      <div class="checks" data-item="defA" data-item-label="Defaults for this variation (A)"><button class="small" data-defaults="a">Defaults for this variation</button></div>
     </section>
 
     <section class="sec" data-tab="varb">
       <h2>Var B</h2>
-      <div class="varhead" id="varBName"></div>
+      <div class="varhead" id="varBName" data-with="varB"></div>
       <div id="ctlVarB"></div>
-      <div class="checks"><button class="small" data-defaults="b">Defaults for this variation</button></div>
+      <div class="checks" data-item="defB" data-item-label="Defaults for this variation (B)"><button class="small" data-defaults="b">Defaults for this variation</button></div>
     </section>
 
     <section class="sec" data-tab="escape">
@@ -180,7 +181,7 @@
       <div class="sub">
         <div class="subhead">Gradient map (Iris)</div>
         <div class="note">Recolours the picture through a gradient from your Iris library: brightness picks the colour. Amount 0 turns it off.</div>
-        <div class="checks" id="gmapIris"><span class="gname" id="gmapName">none — pick one</span></div>
+        <div class="checks" id="gmapIris" data-item="gmapIris" data-item-label="Gradient map from Iris"><span class="gname" id="gmapName">none — pick one</span></div>
         <div id="ctlGmap"></div>
       </div>
       <div class="sub">
@@ -201,7 +202,7 @@
         <label><input type="checkbox" id="rndColors"> Colours</label>
         <label><input type="checkbox" id="rndStartup"> Randomize on startup</label>
       </div>
-      <button id="btnRandom2" class="wide">🎲 Randomize</button>
+      <div data-item="btnRandom2" data-item-label="Randomize"><button id="btnRandom2" class="wide">🎲 Randomize</button></div>
     </section>
 
     <section class="sec" data-tab="file">
@@ -218,12 +219,13 @@
         <div class="row"><label for="recFps">Frame rate</label><select id="recFps"><option value="20">20</option><option value="30">30</option><option value="60">60</option></select></div>
         <div class="row"><label for="recMbps">Quality</label><select id="recMbps"><option value="6">6 Mbps</option><option value="12">12 Mbps</option><option value="24">24 Mbps</option></select></div>
         <div class="note" id="recInfo"></div>
-        <button id="btnRec2" class="wide">● Start recording</button>
+        <div data-item="btnRec2" data-item-label="Start recording"><button id="btnRec2" class="wide">● Start recording</button></div>
       </div>
       <div class="sub">
         <div class="subhead">Presets</div>
         <div class="note">JSON presets use Fractility's key names, so 2D presets saved from the Godot version load here (3D settings are ignored).</div>
-        <div class="grid2">
+        <div class="grid2" data-item="lookBtns" data-item-label="Looks as pictures, mutation grid"><button id="btnLooks">Looks as pictures</button><button id="btnGrid">Mutation grid</button></div>
+        <div class="grid2" data-item="presetBtns" data-item-label="Save, load, copy and paste a preset">
           <button id="btnPresetSave">Save preset…</button><button id="btnPresetLoad">Load preset…</button>
           <button id="btnPresetCopy">Copy to clipboard</button><button id="btnPresetPaste">Paste from clipboard</button>
         </div>
@@ -250,7 +252,7 @@
 
 <script src="https://snicker02.github.io/shared/bridge.js"></script>
 <script src="https://snicker02.github.io/shared/gradients.js"></script>
-<script type="module" src="main.js?v=2.2.0"></script>
-<script type="module" src="kit-glue.js?v=2.2.0"></script>
+<script type="module" src="main.js?v=2.3.0"></script>
+<script type="module" src="kit-glue.js?v=2.3.0"></script>
 </body>
 </html>

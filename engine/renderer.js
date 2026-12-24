@@ -2,7 +2,7 @@
 // Two RGBA8 textures are ping-ponged exactly like Godot's ViewportA / ViewportB pair:
 // each step renders the feedback shader into the target while sampling the source.
 
-import { VERT, feedbackFragment, POST_FRAG, COPY_FRAG, SLOT_VEC4 } from './shaders.js?v=2.2.0';
+import { VERT, feedbackFragment, POST_FRAG, COPY_FRAG, SLOT_VEC4 } from './shaders.js?v=2.3.0';
 
 function compile(gl, type, src) {
     const s = gl.createShader(type);
@@ -335,6 +335,27 @@ export class Renderer {
         }
     }
 
+    /**
+     * A small picture of another setup: n iterations from black in buffers of its own, then the post pass.
+     * uniforms(i) and post are as in step() and present(). The live picture is untouched. Rows run upwards.
+     */
+    renderLook(ids, uniforms, post, slotA, slotB, w, h, n) {
+        const gl = this.gl, was = [this.buffers, this.src, this.w, this.h, this.fb, this.varIds], fl = this.precision === 'float';
+        const mine = [this._makeTarget(w, h, fl), this._makeTarget(w, h, fl)], out = this._makeTarget(w, h);
+        try {
+            this.setVariations(ids[0], ids[1]);
+            for (const t of mine) { gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); }
+            this.buffers = mine; this.src = 0; this.w = w; this.h = h;
+            for (let i = 0; i < n; i++) { this.step(uniforms(i), slotA, slotB); if (i % 24 === 23) gl.flush(); }
+            gl.bindFramebuffer(gl.FRAMEBUFFER, out.fbo);
+            this._post(post, this.buffers[this.src].tex, w, h, w, h);
+            const px = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px); return px;
+        } finally {
+            [this.buffers, this.src, this.w, this.h, this.fb, this.varIds] = was;
+            gl.bindFramebuffer(gl.FRAMEBUFFER, null); mine.forEach((t) => this._freeTarget(t)); this._freeTarget(out);
+        }
+    }
+
     /** Read the whole raw buffer as RGBA8 (tests). Float buffers are copied to an 8-bit target first. */
     readBuffer() {
         const gl = this.gl, src = this.buffers[this.src];
@@ -371,4 +392,4 @@ export class Renderer {
     }
 }
 
-export { SLOT_VEC4, PARAMS, VARIATIONS, slotLayout, getVar, getParam, CF_VARS, CF_SOURCE, isCF, cfIdByName, loadCFGlsl, cfGlslReady } from './shaders.js?v=2.2.0';
+export { SLOT_VEC4, PARAMS, VARIATIONS, slotLayout, getVar, getParam, CF_VARS, CF_SOURCE, isCF, cfIdByName, loadCFGlsl, cfGlslReady } from './shaders.js?v=2.3.0';
