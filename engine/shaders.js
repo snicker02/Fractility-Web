@@ -4,8 +4,8 @@
 // uniform arrays (uA / uB). This keeps the program small enough for mobile GPUs, which
 // could never hold the ~600 scalar uniforms of the original Godot monolith.
 
-import { VAR_GLSL, VARIATIONS, PARAMS } from './varlib.js?v=2.2.0';
-import { isCF, cfVar, cfParam, cfPrelude, cfSlotGlsl, cfGlslReady } from './cflib.js?v=2.2.0';
+import { VAR_GLSL, VARIATIONS, PARAMS } from './varlib.js?v=2.3.0';
+import { isCF, cfVar, cfParam, cfPrelude, cfSlotGlsl, cfGlslReady } from './cflib.js?v=2.3.0';
 
 export const SLOT_VEC4 = 16; // up to 64 floats per variation slot (Campfire variations); each program declares only what it uses
 
@@ -720,4 +720,4 @@ void main() { gl_FragColor = texture2D(tex, gl_FragCoord.xy / out_res); }
 `;
 
 export { PARAMS, VARIATIONS };
-export { CF_VARS, CF_SOURCE, isCF, cfIdByName, loadCFGlsl, cfGlslReady } from './cflib.js?v=2.2.0';
+export { CF_VARS, CF_SOURCE, isCF, cfIdByName, loadCFGlsl, cfGlslReady } from './cflib.js?v=2.3.0';

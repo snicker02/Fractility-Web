@@ -1,8 +1,16 @@
-# Fractility Web — v2.2.0
+# Fractility Web — v2.3.0
 
 A browser version of the **2D fractal / video-feedback** part of [Fractility](https://github.com/snicker02/Fractility) (the Godot app). It leaves out the 3D part.
 
 Each iteration, two flame-style **variations** (A and B) remap the previous frame. Their outputs are mixed, post-transformed and blended with a **start pattern**. The result then feeds back into the next iteration.
+
+## Simple, My setup and Full
+
+Three buttons at the top choose how much of Fractility you see. They never change the picture.
+
+- **Simple** (the first visit starts here) always has the same few buttons: **Looks** (thirty ready-made pictures), **More like this** (eight variations to pick from), **Evolve** (a small change), **Surprise me** (a brand-new picture), **Pause**, **Reset view** once you have moved, **Save**, **Undo** and **Redo**, plus the theme, shelf, fullscreen and help buttons.
+- **My setup** starts as a copy of Simple. Press **Add or remove** and tick the settings you want.
+- **Full** has everything described below. **Looks as pictures** and the **Mutation grid** are under Video & presets.
 
 ## What's in it
 
@@ -83,6 +91,10 @@ engine/cflib.js       Campfire variation registry; loads cfglsl.js on first use;
 engine/cfmeta.js      GENERATED: the 603 Campfire variations and their parameters (LGPL 2.1, see below)
 engine/cfglsl.js      GENERATED: their GLSL ES 1.00 code (LGPL 2.1, see below)
 tools/                import_campfire.mjs (Campfire -> cfmeta/cfglsl), cf_cpu_ref.mjs + cf_verify.py (numeric check)
+engine/looks.js       changed copies and brand-new pictures; engine/looklist.js holds the ready-made ones
+ui/                   the buttons on the picture, the gallery and the mutation grid
+kit/                  snicker-kit, this app's own copy with the three setups
+thumbs/               pictures of the looks (tools/thumbs.py makes them)
 engine/shaders.js     specialised feedback shader builder, post-process, copy
 engine/renderer.js    WebGL1 ping-pong renderer, PNG export
 engine/recorder.js    WebM / MP4 recording, minimal MP4 muxer
@@ -147,6 +159,10 @@ SITE=../snicker02.github.io python3 tests/shelf_test.py   # shelf: save, apps.js
 
 ## Changelog
 
+- **2.3.0** — **Simple, My setup and Full**: three buttons at the top choose how much of the app you see, from a few big buttons to every setting.
+  - **Looks** has thirty ready-made pictures, **More like this** and **Evolve** change what you have, and **Surprise me** makes a brand-new picture.
+  - Undo and redo, for every setting.
+  - Full gains the mutation grid (3 × 3 or 4 × 4, any strength).
 - **2.2.0** — **603 Campfire variations.** Campfire's (web JWildfire) flame variations, ported to WebGL1 and numerically checked against Campfire's CPU versions, join both variation lists under *Campfire (JWildfire)*. Includes a *Find variation* box, Amount / Zoom / Affine / Seed controls, lazy loading of their GLSL, a *Campfire variations too* option for Random, and presets that store variation names. Uniform arrays are now sized per program.
 - **2.1.0** — **Iris gradients.** Effects → *Gradient map (Iris)* recolours the picture through any gradient from the shared Iris library (Iris… / 🎲 Iris), with Amount, Cycles and Offset; presets remember the gradient. Pattern → *Corners from Iris…* fills the four gradient-corner colours from a gradient.
 - **2.0.0** — Desktop runs on snicker-kit, the shared snicker02 control system loaded from snicker02.github.io: a section rail on the left, each panel section is a floating palette beside the view (compact scrub fields, starred settings, search), and a standard top bar (Theme, Open, Export, Undo/Redo, Random, Reset, app buttons, Shelf, Fullscreen, Help). Export saves any width × height or a size preset as PNG, JPG or WebP. Phones use the kit's docked view with tabs, which replaces the app's own phone tabs. Freeze, Reseed and Rec sit in the top bar; U now toggles the kit's fullscreen view. Export (top bar) renders the frame through the post pass at any size; video and presets stay in Video & presets.
